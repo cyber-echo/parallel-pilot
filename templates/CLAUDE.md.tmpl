@@ -1,0 +1,67 @@
+# CLAUDE.md — {{PROJECT_NAME}}
+
+> AI 协作规则文件。详细 agent 手册请参阅 [AGENTS.md](./AGENTS.md)。
+
+## Quick Reference
+
+```bash
+./scripts/gate          # 质量门禁
+./scripts/gate --strict # 首个失败即停
+```
+
+## 项目结构
+
+```
+src/        — 源代码
+tests/      — 测试文件
+scripts/    — 工具脚本
+docs/       — 文档
+```
+
+## 技术栈
+
+- **语言**: TypeScript
+- **运行时**: Node.js
+- **测试**: Vitest
+- **Lint**: ESLint
+- **构建**: tsc
+
+## 规则
+
+### 技术约束
+- TypeScript strict mode
+- 文件 <500 行，函数 <50 行
+- 所有导出必须有类型标注
+- 不使用 `any`，用 `unknown` + type guard
+
+### Git 规范
+- Conventional Commits：`feat:`, `fix:`, `docs:`, `refactor:`, `chore:`
+- 直推 main，向前修复
+- 禁止 force push、reset --hard
+
+### 代码风格
+- 函数式优先：纯函数 > 类
+- 错误处理：Result pattern > try/catch（适用时）
+- 命名：camelCase 变量/函数，PascalCase 类型/接口
+
+### 测试
+- 测试跟实现一起写，不回头补
+- 文件命名：`foo.test.ts` 对应 `foo.ts`
+- 测试行为不测实现
+
+## 当前焦点
+
+<!-- 更新为你当前的工作重点 -->
+初始开发阶段。
+
+## 架构决策
+
+<!-- 记录关键的架构选择 -->
+- 待定
+
+## 禁止事项
+
+- 不引入不必要的依赖
+- 不写 `console.log` 调试代码到生产
+- 不跳过测试直接提交
+- 不忽略 TypeScript 错误（`@ts-ignore`）

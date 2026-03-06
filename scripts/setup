@@ -1,0 +1,116 @@
+#!/usr/bin/env bash
+# 引导新项目 — 复制规则文件、安装门禁、配置 hook
+# 用法: ./scripts/setup <target-path> [--copy-agents]
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PP_ROOT="$(dirname "$SCRIPT_DIR")"
+TEMPLATES="$PP_ROOT/templates"
+
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+NC='\033[0m'
+
+if [[ $# -lt 1 ]]; then
+  echo "用法: $0 <target-path> [--copy-agents]"
+  echo "  --copy-agents  复制 AGENTS.md（默认使用 symlink）"
+  exit 1
+fi
+
+[[ -d "$1" ]] || mkdir -p "$1"
+TARGET="$(cd "$1" && pwd)"
+COPY_AGENTS=false
+[[ "${2:-}" == "--copy-agents" ]] && COPY_AGENTS=true
+
+PROJECT_NAME="$(basename "$TARGET")"
+
+echo "================================"
+echo " Setup: $PROJECT_NAME"
+echo " 目标: $TARGET"
+echo "================================"
+
+# 初始化 git（如果还没有）
+if [[ ! -d "$TARGET/.git" ]]; then
+  echo -e "\n${YELLOW}初始化 git 仓库...${NC}"
+  git -C "$TARGET" init -q
+  echo -e "${GREEN}  done${NC}"
+fi
+
+# 渲染模板：替换 {{PROJECT_NAME}} 占位符
+render_template() {
+  local src="$1"
+  local dst="$2"
+  sed "s/{{PROJECT_NAME}}/$PROJECT_NAME/g" "$src" > "$dst"
+}
+
+# 生成 CLAUDE.md
+echo -e "\n[1/6] CLAUDE.md"
+if [[ -f "$TARGET/CLAUDE.md" ]]; then
+  echo -e "  ${YELLOW}已存在，跳过${NC}"
+else
+  render_template "$TEMPLATES/CLAUDE.md.tmpl" "$TARGET/CLAUDE.md"
+  echo -e "  ${GREEN}已生成${NC}"
+fi
+
+# AGENTS.md（symlink 或复制）
+echo "[2/6] AGENTS.md"
+if [[ -f "$TARGET/AGENTS.md" ]] || [[ -L "$TARGET/AGENTS.md" ]]; then
+  echo -e "  ${YELLOW}已存在，跳过${NC}"
+else
+  if $COPY_AGENTS; then
+    cp "$TEMPLATES/AGENTS.md.tmpl" "$TARGET/AGENTS.md"
+    echo -e "  ${GREEN}已复制${NC}"
+  else
+    ln -s "$PP_ROOT/AGENTS.md" "$TARGET/AGENTS.md"
+    echo -e "  ${GREEN}已创建 symlink → $PP_ROOT/AGENTS.md${NC}"
+  fi
+fi
+
+# scripts/gate
+echo "[3/6] scripts/gate"
+mkdir -p "$TARGET/scripts"
+if [[ -f "$TARGET/scripts/gate" ]]; then
+  echo -e "  ${YELLOW}已存在，跳过${NC}"
+else
+  cp "$TEMPLATES/gate.tmpl" "$TARGET/scripts/gate"
+  chmod +x "$TARGET/scripts/gate"
+  echo -e "  ${GREEN}已安装${NC}"
+fi
+
+# .claude/settings.local.json
+echo "[4/6] .claude/settings.local.json"
+mkdir -p "$TARGET/.claude"
+if [[ -f "$TARGET/.claude/settings.local.json" ]]; then
+  echo -e "  ${YELLOW}已存在，跳过${NC}"
+else
+  cp "$TEMPLATES/settings.local.json.tmpl" "$TARGET/.claude/settings.local.json"
+  echo -e "  ${GREEN}已安装${NC}"
+fi
+
+# .gitignore
+echo "[5/6] .gitignore"
+if [[ -f "$TARGET/.gitignore" ]]; then
+  echo -e "  ${YELLOW}已存在，跳过${NC}"
+else
+  cp "$TEMPLATES/gitignore.tmpl" "$TARGET/.gitignore"
+  echo -e "  ${GREEN}已安装${NC}"
+fi
+
+# pre-commit hook
+echo "[6/6] pre-commit hook"
+mkdir -p "$TARGET/.git/hooks"
+if [[ -f "$TARGET/.git/hooks/pre-commit" ]]; then
+  echo -e "  ${YELLOW}已存在，跳过${NC}"
+else
+  cp "$TEMPLATES/pre-commit.tmpl" "$TARGET/.git/hooks/pre-commit"
+  chmod +x "$TARGET/.git/hooks/pre-commit"
+  echo -e "  ${GREEN}已安装${NC}"
+fi
+
+echo -e "\n================================"
+echo -e "${GREEN}项目引导完成！${NC}"
+echo ""
+echo "下一步："
+echo "  cd $TARGET"
+echo "  claude  # 开始 AI 协作"

@@ -1,0 +1,131 @@
+#!/usr/bin/env bash
+# 质量门禁 — lint + typecheck + test + secrets scan
+# 用法: ./scripts/gate [--strict]
+set -euo pipefail
+
+STRICT=false
+[[ "${1:-}" == "--strict" ]] && STRICT=true
+
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+NC='\033[0m'
+PASS=0
+FAIL=0
+
+# 运行检查项，失败时记录但不一定退出
+run_check() {
+  local name="$1"
+  shift
+  printf "  %-20s" "$name"
+  if eval "$@" > /dev/null 2>&1; then
+    echo -e "${GREEN}PASS${NC}"
+    PASS=$((PASS + 1))
+  else
+    echo -e "${RED}FAIL${NC}"
+    FAIL=$((FAIL + 1))
+    $STRICT && { echo -e "\n${RED}--strict 模式：首个失败即停${NC}"; exit 1; }
+  fi
+}
+
+echo "================================"
+echo " Quality Gate"
+echo "================================"
+
+# 自动检测项目类型
+detect_stack() {
+  if [[ -f "tsconfig.json" ]] || [[ -f "package.json" ]]; then
+    echo "typescript"
+  elif [[ -f "pyproject.toml" ]] || [[ -f "requirements.txt" ]] || [[ -f "setup.py" ]]; then
+    echo "python"
+  elif [[ -f "Cargo.toml" ]]; then
+    echo "rust"
+  else
+    echo "shell"
+  fi
+}
+
+STACK=$(detect_stack)
+echo -e "检测到技术栈: ${YELLOW}${STACK}${NC}\n"
+
+# === 通用检查 ===
+echo "[通用检查]"
+
+# Secrets scan：检查常见 secret patterns
+run_check "secrets-scan" "! grep -rn --include='*.ts' --include='*.js' --include='*.py' --include='*.sh' --include='*.env' -E '(PRIVATE_KEY|SECRET_KEY|API_KEY|PASSWORD|TOKEN)\s*=' --exclude-dir=node_modules --exclude-dir=.git . 2>/dev/null | grep -v '.example' | grep -v '.tmpl' | grep -v 'process.env' | grep -v '\\\$\\{' | grep -v 'getenv' | head -1"
+
+# .env 文件检查
+run_check "no-env-files" "! find . -maxdepth 3 -name '.env' -not -name '.env.example' -not -path './.git/*' 2>/dev/null | head -1 | grep -q '.'"
+
+# Shellcheck（如果有 .sh 文件或无后缀的脚本）
+if command -v shellcheck &> /dev/null; then
+  shell_files=$(find . -maxdepth 3 \( -name '*.sh' -o -name '*.zsh' \) -not -path './.git/*' -not -path './node_modules/*' 2>/dev/null || true)
+  # 也检查 scripts/ 下无后缀的文件
+  if [[ -d "scripts" ]]; then
+    script_files=$(find scripts -maxdepth 1 -type f ! -name '*.*' 2>/dev/null || true)
+    shell_files="$shell_files $script_files"
+  fi
+  if [[ -n "${shell_files// /}" ]]; then
+    run_check "shellcheck" "echo $shell_files | xargs shellcheck -x 2>/dev/null"
+  fi
+fi
+
+# === 技术栈特定检查 ===
+echo -e "\n[${STACK} 检查]"
+
+case "$STACK" in
+  typescript)
+    # ESLint
+    if [[ -f "node_modules/.bin/eslint" ]]; then
+      run_check "eslint" "npx eslint . --max-warnings 0"
+    elif command -v eslint &> /dev/null; then
+      run_check "eslint" "eslint . --max-warnings 0"
+    else
+      echo -e "  %-20s${YELLOW}SKIP（未安装）${NC}\n" "eslint"
+    fi
+
+    # TypeScript
+    if [[ -f "node_modules/.bin/tsc" ]]; then
+      run_check "typecheck" "npx tsc --noEmit"
+    elif command -v tsc &> /dev/null; then
+      run_check "typecheck" "tsc --noEmit"
+    else
+      echo -e "  %-20s${YELLOW}SKIP（未安装）${NC}\n" "typecheck"
+    fi
+
+    # Vitest / Jest
+    if [[ -f "node_modules/.bin/vitest" ]]; then
+      run_check "test" "npx vitest run"
+    elif [[ -f "node_modules/.bin/jest" ]]; then
+      run_check "test" "npx jest"
+    else
+      echo -e "  %-20s${YELLOW}SKIP（未安装）${NC}\n" "test"
+    fi
+    ;;
+
+  python)
+    command -v ruff &> /dev/null && run_check "ruff" "ruff check ."
+    command -v mypy &> /dev/null && run_check "mypy" "mypy ."
+    command -v pytest &> /dev/null && run_check "pytest" "pytest -q"
+    ;;
+
+  rust)
+    command -v cargo &> /dev/null && run_check "clippy" "cargo clippy -- -D warnings"
+    command -v cargo &> /dev/null && run_check "test" "cargo test"
+    ;;
+
+  shell)
+    echo "  纯 shell 项目，仅运行通用检查"
+    ;;
+esac
+
+# === 汇总 ===
+echo -e "\n================================"
+TOTAL=$((PASS + FAIL))
+echo -e "结果: ${GREEN}${PASS}/${TOTAL} 通过${NC}"
+if [[ $FAIL -gt 0 ]]; then
+  echo -e "${RED}${FAIL} 项检查未通过${NC}"
+  exit 1
+else
+  echo -e "${GREEN}所有检查通过！${NC}"
+fi

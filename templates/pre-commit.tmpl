@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# Git pre-commit hook — 提交前自动跑质量门禁
+set -euo pipefail
+
+echo "Running quality gate before commit..."
+
+if [[ -f "./scripts/gate" ]]; then
+  ./scripts/gate --strict
+else
+  echo "Warning: scripts/gate not found, skipping quality gate"
+fi

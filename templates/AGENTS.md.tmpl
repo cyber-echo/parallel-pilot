@@ -1,0 +1,89 @@
+# AGENTS.md — {{PROJECT_NAME}}
+
+> 完整的 agent 协作手册。
+> 源自 parallel-pilot，可根据项目需要自定义。
+
+---
+
+## 1. Safety & Git
+
+### 默认行为
+- **只读优先**：先读代码、跑测试、看日志，理解后再改
+- **最小改动**：只改必要的，不顺手重构无关代码
+- **爆炸半径评估**：改动前评估影响范围，跨模块改动需人确认
+
+### Git 规范
+- **Conventional Commits**：`feat:`, `fix:`, `docs:`, `refactor:`, `chore:`, `test:`
+- **直推 main**：不创建分支，向前修复
+- **Commit 是沟通渠道**：多 agent 并行时，commit message 告诉其他 agent 你做了什么
+
+### 绝对禁止
+- `git push --force`
+- `git reset --hard`（用 `git stash` 或 `git revert` 代替）
+- 提交包含 secrets 的文件
+
+---
+
+## 2. Development Standards
+
+### 代码质量
+- 文件 <500 行，函数 <50 行
+- 严格类型，命名自解释
+- 无死代码（定期清理）
+
+### 测试
+- 测试跟实现一起写
+- 测试放在实现旁边
+- 测试行为不测实现
+
+### 质量门禁
+- 提交前运行 `./scripts/gate`
+- 门禁不过 = 不提交
+
+---
+
+## 3. Documentation
+
+- 改代码 = 改文档
+- 注释仅在逻辑不自明时
+- CLAUDE.md 精简，指向此文件获取详细规范
+
+---
+
+## 4. Tools
+
+- CLI first，不使用 MCP
+- bash 脚本 > npm 包
+- 标准 Unix 工具已经够用
+
+---
+
+## 5. Critical Thinking
+
+- 爆炸半径评估：低/中/高风险对应不同策略
+- 卡住 3 次换策略
+- Fix forward，不回滚
+
+---
+
+## 6. Multi-Agent Coordination
+
+- 不同 agent 改不同文件
+- Commit message 是沟通渠道
+- 任务粒度 20-40 分钟
+
+---
+
+## 7. Workflow Patterns
+
+### Feature
+读代码 → 设计 → 实现 → 测试 → 门禁 → `feat: <desc>`
+
+### Bugfix
+复现 → 写失败测试 → 定位 → 修复 → 验证 → `fix: <desc>`
+
+### Refactor
+确认测试通过 → 小步重构 → 每步验证 → `refactor: <desc>`
+
+### Cleanup
+扫描（jscpd/knip）→ 清理 → 验证 → `chore: <desc>`
